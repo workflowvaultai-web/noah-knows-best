@@ -76,6 +76,7 @@ wallpapers.push(...collectionWallpapers);
 
 const grid = document.querySelector("#wallpaper-grid");
 const searchInput = document.querySelector("#wallpaper-search");
+const downloadStatus = document.querySelector("#download-status");
 const emptyState = document.querySelector("#empty-state");
 const loadMoreButton = document.querySelector("#load-more");
 const categoryButtons = [...document.querySelectorAll(".category-chip")];
@@ -174,6 +175,70 @@ function imageData(svg) {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+let downloadStatusTimer;
+function showDownloadStatus(message, isError = false) {
+  downloadStatus.textContent = message;
+  downloadStatus.dataset.state = isError ? "error" : "success";
+  downloadStatus.hidden = false;
+  window.clearTimeout(downloadStatusTimer);
+  downloadStatusTimer = window.setTimeout(() => {
+    downloadStatus.hidden = true;
+  }, 5000);
+}
+
+async function downloadSvgAsPng(svg, filename) {
+  const dimensions = svg.match(/<svg\b[^>]*\bwidth="(\d+)"[^>]*\bheight="(\d+)"/);
+  if (!dimensions) throw new Error("The wallpaper dimensions could not be read.");
+
+  const sourceWidth = Number(dimensions[1]);
+  const sourceHeight = Number(dimensions[2]);
+  const scale = Math.min(3, 4096 / sourceWidth, 4096 / sourceHeight);
+  const width = Math.max(1, Math.round(sourceWidth * scale));
+  const height = Math.max(1, Math.round(sourceHeight * scale));
+  const sourceUrl = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
+  let canvas;
+
+  try {
+    const image = new Image();
+    const imageLoaded = new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(new Error("The wallpaper artwork could not be rendered."));
+    });
+    image.src = sourceUrl;
+    await imageLoaded;
+
+    canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("This browser could not create an image canvas.");
+    context.imageSmoothingQuality = "high";
+    context.drawImage(image, 0, 0, width, height);
+
+    const png = await new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error("The high-resolution PNG could not be encoded."));
+      }, "image/png");
+    });
+    const pngUrl = URL.createObjectURL(png);
+    const link = document.createElement("a");
+    link.href = pngUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(pngUrl), 30000);
+    return { width, height };
+  } finally {
+    URL.revokeObjectURL(sourceUrl);
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  }
+}
+
 function renderWallpapers() {
   const query = searchInput.value.trim().toLowerCase();
   const filtered = wallpapers.filter((wallpaper) => {
@@ -190,7 +255,7 @@ function renderWallpapers() {
         <img class="wallpaper-image" src="${imageData(artworkSvg(wallpaper))}" alt="Original ${wallpaper.category.toLowerCase()} wallpaper, ${wallpaper.title}" loading="lazy">
         <span class="wallpaper-tag">${wallpaper.tag}</span>
         <button class="favorite-button${isSaved ? " is-saved" : ""}" type="button" data-favorite="${wallpaper.id}" aria-label="${isSaved ? "Remove" : "Save"} ${wallpaper.title}" aria-pressed="${isSaved}">${isSaved ? "♥" : "♡"}</button>
-        <button class="download-button" type="button" data-download="${wallpaper.id}" aria-label="Download ${wallpaper.title}">↓</button>
+        <button class="download-button" type="button" data-download="${wallpaper.id}" aria-label="Download high-resolution PNG: ${wallpaper.title}" title="Download high-resolution PNG">↓</button>
       </div>
       <div class="wallpaper-meta"><h3 class="wallpaper-title">${wallpaper.title}</h3><span class="wallpaper-category">${wallpaper.category}</span></div>
     </article>`;
@@ -213,7 +278,7 @@ function updateSavedCount() {
   }
 }
 
-grid.addEventListener("click", (event) => {
+grid.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-favorite]");
   if (button) {
     const id = button.dataset.favorite;
@@ -227,12 +292,14 @@ grid.addEventListener("click", (event) => {
   if (!downloadButton) return;
   const wallpaper = wallpapers.find((item) => item.id === downloadButton.dataset.download);
   if (!wallpaper) return;
-  const url = URL.createObjectURL(new Blob([artworkSvg(wallpaper, wallpaper.title.toUpperCase())], { type: "image/svg+xml" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `aura-${wallpaper.id}.svg`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  showDownloadStatus(`Preparing a high-resolution PNG for ${wallpaper.title}…`);
+  try {
+    const size = await downloadSvgAsPng(artworkSvg(wallpaper, wallpaper.title.toUpperCase()), `aura-${wallpaper.id}.png`);
+    showDownloadStatus(`Downloaded ${wallpaper.title} as a ${size.width} × ${size.height} PNG.`);
+  } catch (error) {
+    console.error("Wallpaper PNG download failed.", error);
+    showDownloadStatus(`Could not download ${wallpaper.title}. Try again in a modern browser.`, true);
+  }
 });
 
 categoryButtons.forEach((button) => {
@@ -361,14 +428,16 @@ document.querySelector("#studio-form").addEventListener("submit", (event) => {
   document.querySelector("#studio-result").hidden = false;
 });
 
-document.querySelector("#download-wallpaper").addEventListener("click", () => {
+document.querySelector("#download-wallpaper").addEventListener("click", async () => {
   if (!latestSvg) return;
-  const url = URL.createObjectURL(new Blob([latestSvg], { type: "image/svg+xml" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "aura-custom-wallpaper.svg";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  showDownloadStatus("Preparing your high-resolution wallpaper PNG…");
+  try {
+    const size = await downloadSvgAsPng(latestSvg, "aura-custom-wallpaper.png");
+    showDownloadStatus(`Downloaded your custom wallpaper as a ${size.width} × ${size.height} PNG.`);
+  } catch (error) {
+    console.error("Custom wallpaper PNG download failed.", error);
+    showDownloadStatus("Could not download your custom wallpaper. Try again in a modern browser.", true);
+  }
 });
 
 document.addEventListener("keydown", (event) => {

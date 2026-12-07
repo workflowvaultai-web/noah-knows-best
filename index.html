@@ -88,6 +88,7 @@
           </label>
         </div>
         <div class="wallpaper-grid" id="wallpaper-grid" aria-live="polite"></div>
+        <p class="download-note">Wallpaper downloads are high-resolution PNGs up to 4,096 pixels on the long edge.</p>
         <p class="empty-state" id="empty-state" hidden>No drops match that search. Try another mood.</p>
         <button class="button button-dark load-more-button" id="load-more" type="button" hidden>Load more wallpapers <span aria-hidden="true">↓</span></button>
       </section>
@@ -151,13 +152,14 @@
         </form>
         <div class="studio-result" id="studio-result" hidden>
           <div class="result-preview" id="result-preview"></div>
-          <div class="result-details"><div><span class="eyebrow muted-eyebrow">YOUR WALLPAPER PROMPT</span><p id="refined-prompt"></p></div><button class="button button-outline" id="download-wallpaper" type="button">Download preview <span aria-hidden="true">↓</span></button></div>
+          <div class="result-details"><div><span class="eyebrow muted-eyebrow">YOUR WALLPAPER PROMPT</span><p id="refined-prompt"></p></div><button class="button button-outline" id="download-wallpaper" type="button">Download 4K PNG <span aria-hidden="true">↓</span></button></div>
           <p class="result-note">This downloadable preview is created locally from your selected colors. The prompt is ready to use with a connected image-generation service.</p>
         </div>
         <p class="studio-footnote">Your prompt stays in this browser. No account, upload, or external image service.</p>
       </div>
     </dialog>
 
+    <div class="download-status" id="download-status" role="status" aria-live="polite" hidden></div>
     <script src="app.js"></script>
   </body>
 </html>
